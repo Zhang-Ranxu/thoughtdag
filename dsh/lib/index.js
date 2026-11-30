@@ -71,7 +71,7 @@
 
 import { randomUUID } from 'node:crypto'
 import { open, readFile, readdir, realpath, stat } from 'node:fs/promises'
-import { extname, join, normalize, resolve, sep } from 'node:path'
+import { extname, isAbsolute, join, normalize, resolve, sep } from 'node:path'
 import { createRequire } from 'node:module'
 import os from 'node:os'
 import { fileURLToPath } from 'node:url'
@@ -1369,6 +1369,31 @@ export async function apply(ctx, config) {
 
   // the interfaces the canvas registered (memory only: a restart forgets them, the canvas registers again at boot)
   let registeredProviders = []
+  // Cwds a relative image may belong to: the source session first, then the
+  // live sessions, and only as a last resort the most recent disk sessions.
+  // Older canvas nodes stored the relative src but not the cwd it came from,
+  // so the source session id is still the honest resolver.
+  const localImageCwds = async (sessionId) => {
+    const out = []
+    const add = (cwd) => { if (typeof cwd === 'string' && cwd.length > 0 && !out.includes(cwd)) out.push(cwd) }
+    const dshHome = process.env.DSH_HOME || join(os.homedir(), '.dsh')
+    if (sessionId) {
+      const live = liveSession(ctx, sessionId)
+      if (live) add(sessionSummary(live).cwd)
+      else {
+        const files = await findSessionFiles(dshHome)
+        const hit = files.find(f => f.sessionDir === sessionId || f.sessionDir.startsWith(sessionId))
+        if (hit) { const head = await cachedHead(hit); add(head.cwd) }
+      }
+    }
+    for (const session of ctx.sessions.list()) add(sessionSummary(session).cwd)
+    if (out.length === 0) {
+      const files = await findSessionFiles(dshHome)
+      const recent = [...files].sort((a, b) => b.mtime - a.mtime).slice(0, 30)
+      for (const f of recent) { const head = await cachedHead(f); add(head.cwd) }
+    }
+    return out
+  }
   const api = async (req, res) => {
     try {
       const hostname = (typeof req.headers.host === 'string' ? req.headers.host : '').replace(/:\d+$/, '').toLowerCase()
@@ -1469,7 +1494,12 @@ export async function apply(ctx, config) {
       // data URL over IPC. The rules live in local-image.js so they can be
       // tested without a harness (scripts/test-local-image.mjs).
       if (path === '/local/image' && req.method === 'GET') {
-        const img = await readLocalImage(url.searchParams.get('path'))
+        const raw = url.searchParams.get('path') ?? ''
+        const base = url.searchParams.get('base') ?? undefined
+        const session = url.searchParams.get('session') ?? undefined
+        // an absolute path (or a base) needs no session walk
+        const cwds = !isAbsolute(raw) && !(base && isAbsolute(base)) ? await localImageCwds(session) : []
+        const img = await readLocalImage(raw, { base, cwds })
         return img.ok ? sendJson(res, 200, { data: img.data }) : sendJson(res, img.status, { error: img.error })
       }
       // ── the other agents' session files ──

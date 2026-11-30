@@ -85,7 +85,7 @@ contextBridge.exposeInMainWorld('desktopWhy', {
 
 contextBridge.exposeInMainWorld('desktopLocal', {
   open: (p) => ipcRenderer.invoke('local:open', p),
-  image: (p) => ipcRenderer.invoke('local:image', p),
+  image: (p, opts) => ipcRenderer.invoke('local:image', p, opts),
 });
 
 // The canvas's own source record for the why layer (see main.js): the page

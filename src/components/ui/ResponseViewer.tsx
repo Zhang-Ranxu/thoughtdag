@@ -138,9 +138,9 @@ export default function ResponseViewer() {
             ) : (
               <div className="markdown-body text-[15px] text-ink leading-relaxed cursor-text">
                 {data.highlights.length > 0 && !data.isLoading ? (
-                  <HighlightedMarkdown content={data.response} highlights={new Set(data.highlights.map((h) => h.text))} base={data.importSource?.cwd} />
+                  <HighlightedMarkdown content={data.response} highlights={new Set(data.highlights.map((h) => h.text))} base={data.importSource?.cwd} session={data.importSource?.sessionId} />
                 ) : (
-                  <Markdown base={data.importSource?.cwd}>{data.response}</Markdown>
+                  <Markdown base={data.importSource?.cwd} session={data.importSource?.sessionId}>{data.response}</Markdown>
                 )}
                 {data.isLoading && <span className="inline-block w-2 h-4 bg-accent animate-pulse rounded-sm ml-0.5" />}
               </div>

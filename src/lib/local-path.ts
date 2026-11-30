@@ -67,4 +67,13 @@ export async function openLocalPath(path: string): Promise<void> {
   }
 }
 
+/** A relative IMAGE src, kept as written. The desktop shell needs an absolute
+ *  path, but the harness host can resolve a relative one against the source
+ *  session's cwd even when an older canvas node never stored that cwd. */
+export function relativeImagePathOf(src: string | undefined | null): string | null {
+  if (!src) return null;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(src) || src.startsWith('#') || src.startsWith('?') || src.startsWith('//')) return null;
+  return decode(src);
+}
+
 export const basenameOf = (path: string): string => path.split(/[\\/]/).filter(Boolean).pop() ?? path;

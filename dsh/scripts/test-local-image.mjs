@@ -15,12 +15,19 @@ try {
   assert.equal(localImageMime('a.PNG'), 'image/png')
   assert.equal(localImageMime('a.jpeg'), 'image/jpeg')
   assert.equal(localImageMime('a.txt'), null)
-  assert.equal(localImagePath('fig.png'), null, 'a relative path is refused')
+  assert.equal(localImagePath('fig.png'), null, 'a relative path needs a base')
+  assert.equal(localImagePath('fig.png', dir), png, 'a base resolves a relative path')
   assert.equal(localImagePath(''), null)
 
   const hit = await readLocalImage(png)
   assert.equal(hit.ok, true)
   assert.match(hit.data, /^data:image\/png;base64,/)
+
+  // an older canvas node may store "fig.png" with no cwd: the base the node
+  // still names, or the source session's cwd, resolves it
+  assert.equal((await readLocalImage('fig.png', { base: dir })).ok, true)
+  assert.equal((await readLocalImage('fig.png', { cwds: [dir] })).ok, true)
+  assert.equal((await readLocalImage('fig.png', { cwds: [join(dir, 'elsewhere')] })).status, 400)
 
   assert.equal((await readLocalImage(join(dir, 'missing.png'))).status, 404)
   const txt = join(dir, 'notes.txt')

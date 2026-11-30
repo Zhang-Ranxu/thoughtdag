@@ -12,7 +12,7 @@ import type { PluggableList } from 'unified';
 import { Check, Code2, Copy, Workflow } from 'lucide-react';
 import { fuzzyHighlightRegex, proseClipper } from '../lib/highlight-match';
 import { useT, fmt } from '../i18n';
-import { localPathOf, openLocalPath, basenameOf } from '../lib/local-path';
+import { localPathOf, relativeImagePathOf, openLocalPath, basenameOf } from '../lib/local-path';
 import { foldToolCalls } from '../lib/tool-markup';
 import { useAppearance } from '../lib/appearance';
 
@@ -217,6 +217,10 @@ function Table(props: React.HTMLAttributes<HTMLTableElement>) {
 // The writer's working directory, when the text came from a session: a
 // relative path in it resolves against this, not against the app.
 const BaseContext = createContext<string | undefined>(undefined);
+// The source session an answer came from. Its cwd is the right base for a
+// relative image; when an older canvas node stored no cwd, the id still lets
+// the harness host resolve the file against that session on disk.
+const SessionContext = createContext<string | undefined>(undefined);
 
 function Anchor(props: React.AnchorHTMLAttributes<HTMLAnchorElement>) {
   const local = localPathOf(props.href, useContext(BaseContext));
@@ -235,7 +239,7 @@ function Anchor(props: React.AnchorHTMLAttributes<HTMLAnchorElement>) {
 
 // An image the agent produced shows inline, read from disk through the
 // shell; where there is no disk (the browser) a chip names the file.
-function LocalImage({ path, alt }: { path: string; alt?: string }) {
+function LocalImage({ path, base, session, alt }: { path: string; base?: string; session?: string; alt?: string }) {
   const [src, setSrc] = useState<string | null>(null);
   // no shell, no disk: the chip is final from the first paint
   const [failed, setFailed] = useState(() => !window.desktopLocal);
@@ -243,9 +247,9 @@ function LocalImage({ path, alt }: { path: string; alt?: string }) {
     const bridge = window.desktopLocal;
     if (!bridge) return;
     let live = true;
-    void bridge.image(path).then((d) => { if (!live) return; if (d) setSrc(d); else setFailed(true); }).catch(() => { if (live) setFailed(true); });
+    void bridge.image(path, { base, session }).then((d) => { if (!live) return; if (d) setSrc(d); else setFailed(true); }).catch(() => { if (live) setFailed(true); });
     return () => { live = false; };
-  }, [path]);
+  }, [path, base, session]);
   if (src) {
     return <img src={src} alt={alt ?? basenameOf(path)} title={path} className="cursor-zoom-in nopan" onClick={(e) => { e.stopPropagation(); void openLocalPath(path); }} />;
   }
@@ -262,8 +266,12 @@ function LocalImage({ path, alt }: { path: string; alt?: string }) {
 }
 
 function Img(props: React.ImgHTMLAttributes<HTMLImageElement>) {
-  const local = localPathOf(props.src, useContext(BaseContext));
-  if (local) return <LocalImage path={local} alt={props.alt} />;
+  const base = useContext(BaseContext);
+  const session = useContext(SessionContext);
+  // a relative image in a session answer is a local file even when the node
+  // predates the cwd: keep it relative and let the host resolve the session
+  const local = localPathOf(props.src, base) ?? (session ? relativeImagePathOf(props.src) : null);
+  if (local) return <LocalImage path={local} base={base} session={session} alt={props.alt} />;
   return <img {...props} />;
 }
 
@@ -273,17 +281,19 @@ const COMPONENTS = { pre: Pre, table: Table, a: Anchor, img: Img };
 // memo: the unified parse + KaTeX layout is the most expensive render on a
 // card, and cards re-render far more often than their text changes (every
 // streamed chunk anywhere re-renders every card). Same string → skip.
-export const Markdown = memo(function Markdown({ children, base, diagrams = 'render' }: { children: string; base?: string; diagrams?: DiagramMode }) {
+export const Markdown = memo(function Markdown({ children, base, session, diagrams = 'render' }: { children: string; base?: string; session?: string; diagrams?: DiagramMode }) {
   const t = useT();
   // a tool call the model wrote as text did not run: say so in one line instead of showing the markup
   const text = foldToolCalls(normalizeMath(children), (names) => `\n\n> ⚙ ${fmt(t('md.toolCallFolded'), { names: names.map((n) => `\`${n}\``).join(', ') || '?' })}\n\n`);
   return (
     <BaseContext.Provider value={base}>
-      <DiagramContext.Provider value={diagrams}>
-        <ReactMarkdown remarkPlugins={REMARK_PLUGINS} rehypePlugins={REHYPE_PLUGINS} urlTransform={urlTransform} components={COMPONENTS}>
-          {text}
-        </ReactMarkdown>
-      </DiagramContext.Provider>
+      <SessionContext.Provider value={session}>
+        <DiagramContext.Provider value={diagrams}>
+          <ReactMarkdown remarkPlugins={REMARK_PLUGINS} rehypePlugins={REHYPE_PLUGINS} urlTransform={urlTransform} components={COMPONENTS}>
+            {text}
+          </ReactMarkdown>
+        </DiagramContext.Provider>
+      </SessionContext.Provider>
     </BaseContext.Provider>
   );
 });
@@ -329,7 +339,7 @@ export interface ExploreMarkSpec { text: string; nodeId: string; title: string }
 // Markdown with user highlights (and explore traces) wrapped in <mark>
 // before rendering. Callers rebuild the Set/array props every render, so
 // memo compares by CONTENT (see areMarkPropsEqual below).
-export const HighlightedMarkdown = memo(function HighlightedMarkdown({ content, highlights, exploreMarks, diagrams, base }: HMProps) {
+export const HighlightedMarkdown = memo(function HighlightedMarkdown({ content, highlights, exploreMarks, diagrams, base, session }: HMProps) {
   // Fuzzy-locate every span in the CLEAN markdown source first, then splice
   // tags in back-to-front. A second replace pass over already-tagged text
   // would let the fuzzy noise classes swallow pieces of the inserted tags
@@ -365,14 +375,14 @@ export const HighlightedMarkdown = memo(function HighlightedMarkdown({ content, 
   for (const s of kept) {
     processed = processed.slice(0, s.start) + wrapMatch(processed.slice(s.start, s.end), s.open) + processed.slice(s.end);
   }
-  return <Markdown diagrams={diagrams} base={base}>{processed}</Markdown>;
+  return <Markdown diagrams={diagrams} base={base} session={session}>{processed}</Markdown>;
 }, areMarkPropsEqual);
 
 // base is the source session's cwd: without it a relative "./fig.png" in a
 // highlighted answer is a web address and the image breaks on the canvas
-type HMProps = { content: string; highlights: Set<string>; exploreMarks?: ExploreMarkSpec[]; diagrams?: DiagramMode; base?: string };
+type HMProps = { content: string; highlights: Set<string>; exploreMarks?: ExploreMarkSpec[]; diagrams?: DiagramMode; base?: string; session?: string };
 function areMarkPropsEqual(prev: HMProps, next: HMProps): boolean {
-  if (prev.content !== next.content || prev.diagrams !== next.diagrams || prev.base !== next.base) return false;
+  if (prev.content !== next.content || prev.diagrams !== next.diagrams || prev.base !== next.base || prev.session !== next.session) return false;
   if (prev.highlights.size !== next.highlights.size) return false;
   for (const h of prev.highlights) if (!next.highlights.has(h)) return false;
   const a = prev.exploreMarks ?? [];

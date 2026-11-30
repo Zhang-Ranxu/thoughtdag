@@ -186,7 +186,7 @@ export default function ResponseSection({
         )
       ) : data.isLoading && data.response && !data.restreaming ? (
         <div ref={streamRef} className="markdown-body text-sm text-ink leading-relaxed max-h-[500px] overflow-y-auto py-1">
-          <Markdown base={data.importSource?.cwd}>{data.response}</Markdown>
+          <Markdown base={data.importSource?.cwd} session={data.importSource?.sessionId}>{data.response}</Markdown>
           <span className="inline-block w-2 h-4 bg-accent animate-pulse rounded-sm ml-0.5 align-text-bottom" />
         </div>
       ) : data.isEditingResponse ? (
@@ -212,9 +212,9 @@ export default function ResponseSection({
           )}
           <div className="markdown-body text-sm text-ink leading-relaxed cursor-text py-1" onClick={handleExploreMarkClick}>
             {highlightedTexts.size > 0 || exploreSpecs.length > 0 ? (
-              <HighlightedMarkdown content={data.response} highlights={highlightedTexts} exploreMarks={exploreSpecs} base={data.importSource?.cwd} />
+              <HighlightedMarkdown content={data.response} highlights={highlightedTexts} exploreMarks={exploreSpecs} base={data.importSource?.cwd} session={data.importSource?.sessionId} />
             ) : (
-              <Markdown base={data.importSource?.cwd}>{data.response}</Markdown>
+              <Markdown base={data.importSource?.cwd} session={data.importSource?.sessionId}>{data.response}</Markdown>
             )}
           </div>
 

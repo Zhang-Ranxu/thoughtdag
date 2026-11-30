@@ -485,9 +485,12 @@ function setupSessionAtlas() {
     shell.showItemInFolder(p);
     return { ok: true, kind: 'file', opened: 'finder' };
   });
-  ipcMain.handle('local:image', async (_e, raw) => {
+  ipcMain.handle('local:image', async (_e, raw, opts) => {
     if (typeof raw !== 'string') return null;
-    const p = expandHome(raw);
+    let p = expandHome(raw);
+    // a node that stored no cwd leaves the image relative; the window's
+    // base (the session cwd) is still enough to reach it
+    if (!path.isAbsolute(p) && typeof opts?.base === 'string' && path.isAbsolute(opts.base)) p = path.join(opts.base, p);
     const ext = (p.match(/\.(png|jpe?g|gif|webp|svg)$/i)?.[1] ?? '').toLowerCase();
     if (!path.isAbsolute(p) || !ext) return null;
     let st;

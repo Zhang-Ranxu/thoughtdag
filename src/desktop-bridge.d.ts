@@ -71,8 +71,10 @@ interface DesktopSessionsBridge {
 /** Local paths a response mentions, opened on this machine. */
 interface DesktopLocalBridge {
   open(path: string): Promise<{ ok: boolean; kind?: 'dir' | 'file'; opened?: 'viewer' | 'finder'; reason?: string }>;
-  /** data URL for an image file (images only, bounded), null otherwise */
-  image(path: string): Promise<string | null>;
+  /** data URL for an image file (images only, bounded), null otherwise.
+   *  base/session let a relative path be resolved by the host that owns the
+   *  disk when the node did not store a cwd. */
+  image(path: string, options?: { base?: string; session?: string }): Promise<string | null>;
 }
 
 /** The canvas's own source record for the why layer, kept by the shell

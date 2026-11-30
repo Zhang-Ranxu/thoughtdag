@@ -13,14 +13,18 @@ export function installDshLocalBridge(apiBase: string): void {
   // one promise per path: a streaming answer re-renders the image often, and
   // a finished answer keeps re-rendering on unrelated store changes
   const images = new Map<string, Promise<string | null>>();
-  const image = (path: string): Promise<string | null> => {
-    let hit = images.get(path);
+  const image = (path: string, options?: { base?: string; session?: string }): Promise<string | null> => {
+    const key = [path, options?.base ?? '', options?.session ?? ''].join('\u0000');
+    let hit = images.get(key);
     if (!hit) {
-      hit = fetch(`${api}/local/image?path=${encodeURIComponent(path)}`, { credentials: 'same-origin' })
+      const query = new URLSearchParams({ path });
+      if (options?.base) query.set('base', options.base);
+      if (options?.session) query.set('session', options.session);
+      hit = fetch(`${api}/local/image?${query}`, { credentials: 'same-origin' })
         .then((r) => (r.ok ? r.json() as Promise<{ data?: unknown }> : null))
         .then((j) => (typeof j?.data === 'string' && j.data.startsWith('data:image/') ? j.data : null))
         .catch(() => null);
-      images.set(path, hit);
+      images.set(key, hit);
     }
     return hit;
   };

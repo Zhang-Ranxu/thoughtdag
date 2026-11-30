@@ -910,9 +910,9 @@ export default function ThoughtNode({ id, data }: NodeProps<ThoughtNodeType>) {
               className="markdown-body text-sm text-ink leading-relaxed max-h-[400px] overflow-y-auto cursor-text nopan nodrag nowheel px-3 py-2.5 bg-surface rounded-xl"
             >
               {highlightedTexts.size > 0 || exploreSpecs.length > 0 ? (
-                <HighlightedMarkdown content={data.response} highlights={highlightedTexts} exploreMarks={exploreSpecs} diagrams="placeholder" base={data.importSource?.cwd} />
+                <HighlightedMarkdown content={data.response} highlights={highlightedTexts} exploreMarks={exploreSpecs} diagrams="placeholder" base={data.importSource?.cwd} session={data.importSource?.sessionId} />
               ) : (
-                <Markdown base={data.importSource?.cwd} diagrams="placeholder">{data.response}</Markdown>
+                <Markdown base={data.importSource?.cwd} session={data.importSource?.sessionId} diagrams="placeholder">{data.response}</Markdown>
               )}
             </div>
             </>
